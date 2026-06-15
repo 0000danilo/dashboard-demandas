@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard de Demandas — Estoque e Compra</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#0a0a0f; --panel:#12121c; --card:#1a1a24; --card2:#141b2e;
+  --border:rgba(255,255,255,.06); --border2:rgba(255,255,255,.10);
+  --txt:#e7eaf0; --muted:#94a3b8; --muted2:#6b7280;
+  --green:#00ff88; --blue:#3b82f6; --bluedark:#082f5f; --purple:#a855f7;
+  --orange:#f97316; --red:#ef4444; --yellow:#facc15; --cyan:#22d3ee;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--txt);font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding:28px 40px 60px;max-width:none;margin:0}
+a{color:inherit}
+.muted{color:var(--muted)}
+/* HEADER */
+header.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:26px;flex-wrap:wrap}
+header.top h1{font-size:26px;font-weight:700;letter-spacing:-.5px;background:linear-gradient(90deg,#fff,#9fb4ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+header.top .sub{color:var(--muted);font-size:13.5px;margin-top:6px}
+.upd{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);background:var(--card);border:1px solid var(--border);padding:9px 14px;border-radius:10px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.btn{cursor:pointer;border:1px solid var(--border2);background:var(--card);color:var(--txt);padding:9px 14px;border-radius:10px;font-size:12.5px;font-weight:600;transition:.15s}
+.btn:hover{background:#222232;transform:translateY(-1px)}
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;margin-bottom:24px}
+.kpi{background:linear-gradient(160deg,var(--card),#10101a);border:1px solid var(--border);border-radius:16px;padding:18px 18px 16px;position:relative;overflow:hidden;transition:.18s}
+.kpi:hover{transform:translateY(-3px);border-color:var(--border2);box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.kpi .lbl{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px;display:flex;align-items:center;gap:7px}
+.kpi .val{font-size:30px;font-weight:750;margin-top:10px;letter-spacing:-1px;line-height:1}
+.kpi .foot{font-size:11.5px;color:var(--muted2);margin-top:8px}
+.kpi .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:15px;position:absolute;top:16px;right:16px;opacity:.9}
+.kpi.clk{cursor:pointer}
+.kpi.clk::after{content:'clique p/ filtrar';position:absolute;bottom:10px;right:14px;font-size:9px;color:var(--muted2);opacity:.7}
+.kpi.clk:hover{border-color:var(--orange)}
+.kpi.active{outline:2px solid var(--orange);outline-offset:-2px}
+.kpi.crit{border-color:rgba(239,68,68,.35);box-shadow:0 0 0 1px rgba(239,68,68,.12) inset}
+.kpi.crit .val{color:#ff6b6b}
+.kpi.warn .val{color:var(--orange)}
+.kpi.good .val{color:var(--green)}
+.kpi.money .val{color:#7dd3fc}
+/* FILTERS */
+.filters{display:grid;grid-template-columns:1.8fr 1fr 1fr 1fr auto;gap:12px;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:24px;align-items:end}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld label{font-size:10.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px;transition:.15s}
+.fld.active label{color:var(--green)}
+.fld.active label::before{content:'● ';color:var(--green);font-size:9px}
+.fld.active select,.fld.active input{border-color:var(--green);box-shadow:0 0 0 1px rgba(0,255,136,.25)}
+.chk.active{border-color:var(--green);color:var(--green)}
+.chips{display:none;flex-wrap:wrap;gap:8px;margin-bottom:18px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:8px;background:rgba(0,255,136,.12);border:1px solid rgba(0,255,136,.4);color:#bdf5d6;border-radius:20px;padding:6px 8px 6px 13px;font-size:12px;font-weight:600;white-space:nowrap}
+.chip .chip-k{color:#7dffc0;opacity:.85;font-weight:700}
+.chip .chip-x{cursor:pointer;font-weight:800;color:#fff;opacity:.65;font-size:15px;line-height:.8;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%}
+.chip .chip-x:hover{opacity:1;color:#fff;background:var(--red)}
+.chip.chip-clear{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.4);color:#fca5a5;cursor:pointer;padding:6px 13px}
+.chip.chip-clear:hover{background:rgba(239,68,68,.22)}
+.fld select,.fld input{background:var(--card);border:1px solid var(--border2);color:var(--txt);border-radius:9px;padding:9px 11px;font-size:13px;font-family:inherit;outline:none}
+.fld select:focus,.fld input:focus{border-color:var(--blue)}
+.chk{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border2);border-radius:9px;padding:10px 12px;cursor:pointer;font-size:12.5px;font-weight:600;white-space:nowrap}
+.chk input{accent-color:var(--orange);width:15px;height:15px}
+.warn-banner{background:rgba(249,115,22,.12);border:1px solid rgba(249,115,22,.45);color:#fdba74;border-radius:12px;padding:14px 18px;margin-bottom:18px;font-size:13.5px;line-height:1.5}
+.warn-banner strong{color:#fff}
+.tsearch{background:var(--card2);border:1px solid var(--border2);color:var(--txt);border-radius:9px;padding:9px 13px;font-size:12.5px;font-family:inherit;outline:none;min-width:280px}
+.tsearch:focus{border-color:var(--blue)}
+/* GRID / CARDS */
+.grid{display:grid;gap:18px;margin-bottom:18px}
+.g-2{grid-template-columns:1.45fr 1fr}
+.g-2b{grid-template-columns:1fr 1fr}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px 20px}
+.panel h3{font-size:14px;font-weight:650;margin-bottom:2px;display:flex;align-items:center;gap:9px}
+.panel .h-sub{font-size:11.5px;color:var(--muted);margin-bottom:14px}
+.cwrap{position:relative;width:100%}
+/* expiry mini cards */
+.exp{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.exp .c{background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px 12px;text-align:center}
+.exp .c .n{font-size:24px;font-weight:750;line-height:1}
+.exp .c .t{font-size:10.5px;color:var(--muted);margin-top:7px;text-transform:uppercase;letter-spacing:.3px}
+/* VIEW TABS */
+.viewtabs{display:inline-flex;gap:4px;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:5px;margin-bottom:16px}
+.vtab{cursor:pointer;border:0;background:transparent;color:var(--muted);padding:10px 18px;border-radius:9px;font-size:13px;font-weight:650;font-family:inherit;transition:.15s}
+.vtab:hover{color:var(--txt)}
+.vtab.active{background:linear-gradient(160deg,#243049,#172033);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+/* TABLE */
+.tablewrap{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+.tabletop{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:10px}
+.tablescroll{max-height:620px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{position:sticky;top:0;z-index:5;background:#0f1320;color:var(--muted);font-weight:600;text-align:right;padding:12px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.3px;cursor:pointer;white-space:nowrap;border-bottom:1px solid var(--border2);user-select:none}
+thead th.l{text-align:left}
+thead th:hover{color:#fff}
+thead th .ar{opacity:.4;font-size:9px}
+tbody td{padding:11px 12px;text-align:right;border-bottom:1px solid rgba(255,255,255,.03);white-space:nowrap}
+tbody td.l{text-align:left}
+tbody tr:hover{background:rgba(59,130,246,.06)}
+.prod{max-width:330px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cdd3df}
+.sku{font-variant-numeric:tabular-nums;color:#9fb4ff;font-weight:600}
+.badge{display:inline-block;padding:3px 9px;border-radius:20px;font-size:10.5px;font-weight:650;white-space:nowrap}
+.noprice{color:var(--orange);font-size:10px;font-weight:700;margin-left:4px}
+.eqv{display:inline-block;margin-left:6px;background:rgba(168,85,247,.18);color:#c79bff;border:1px solid rgba(168,85,247,.4);border-radius:10px;padding:1px 6px;font-size:9.5px;font-weight:700;cursor:help}
+.patchip{display:inline-block;background:rgba(0,255,136,.14);color:var(--green);border:1px solid rgba(0,255,136,.4);padding:3px 10px;border-radius:20px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:6px}
+.patchip:hover{background:rgba(0,255,136,.24)}
+.togglecell{cursor:pointer;text-align:center !important;color:var(--muted);user-select:none}
+.togglecell:hover{color:var(--green)}
+.chev{display:inline-block;font-size:11px;transition:.15s}
+.mainrow.expanded{background:rgba(0,255,136,.05)}
+.mainrow.expanded td{border-bottom:0}
+.subrow>td{padding:0;background:#0c111c}
+.subwrap{padding:10px 18px 16px 46px}
+.subtitle{font-size:10.5px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px;font-weight:600}
+.subtable{width:100%;border-collapse:collapse;font-size:12px;background:#10141f;border:1px solid var(--border2);border-radius:10px;overflow:hidden}
+.subtable th{background:#0f1320;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.3px;padding:8px 11px;text-align:right;font-weight:600;white-space:nowrap}
+.subtable th.l,.subtable td.l{text-align:left}
+.subtable td{padding:8px 11px;text-align:right;border-top:1px solid rgba(255,255,255,.04);color:#cdd3df;white-space:nowrap}
+.subtable tr:hover td{background:rgba(0,255,136,.05)}
+.barcell{position:relative}
+.barbg{position:absolute;left:0;top:0;height:100%;opacity:.13;border-radius:0}
+.foot{text-align:center;color:var(--muted2);font-size:12px;margin-top:30px;line-height:1.7}
+.loading{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:99;flex-direction:column;text-align:center}
+.spin{width:42px;height:42px;border:3px solid rgba(255,255,255,.1);border-top-color:var(--green);border-radius:50%;animation:rot 1s linear infinite;margin:0 auto 18px}
+@keyframes rot{to{transform:rotate(360deg)}}
+.err{color:#ff6b6b;max-width:560px;font-size:13px;line-height:1.6}
+@media(max-width:1380px){.kpis{grid-template-columns:repeat(3,1fr)}.filters{grid-template-columns:repeat(3,1fr)}.g-2,.g-2b{grid-template-columns:1fr}.exp{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:760px){.kpis{grid-template-columns:repeat(2,1fr)}body{padding:16px}}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#2a2a3a;border-radius:8px}::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<div class="loading" id="loading">
+  <div>
+    <div class="spin"></div>
+    <div id="loadmsg" class="muted" style="font-size:14px">Conectando às bases DEMANDAS1, DEMANDAS-ESTOQUE e DEMANDAS-PEDIDO…</div>
+    <div id="loaderr" class="err" style="margin-top:16px"></div>
+  </div>
+</div>
+
+<header class="top">
+  <div>
+    <h1>Dashboard de Demandas — Estoque e Compra</h1>
+    <div class="sub">Monitoramento de cobertura, risco e necessidade de compra</div>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <div class="upd"><span class="dot"></span> Última atualização: <strong id="ts" style="color:var(--txt)">—</strong></div>
+    <button class="btn" id="btnFilters" onclick="toggleFilters()">⚙ Filtros</button>
+    <button class="btn" onclick="reloadAll()">↻ Atualizar</button>
+  </div>
+</header>
+
+<div id="warnBanner" class="warn-banner" style="display:none"></div>
+
+<div id="chips" class="chips"></div>
+
+<section class="filters" id="filtersBar" style="display:none">
+  <div class="fld"><label>Busca por SKU / Produto</label><input id="f-search" placeholder="Digite o SKU ou nome do produto…"></div>
+  <div class="fld"><label>Tipo de Demanda</label><select id="f-tipo"></select></div>
+  <div class="fld"><label>Status de Cobertura</label><select id="f-status"></select></div>
+  <div class="fld"><label>Classificação</label><select id="f-classif"></select></div>
+  <label class="chk"><input type="checkbox" id="f-risk"> Apenas em risco</label>
+</section>
+
+<section class="kpis" id="kpis"></section>
+
+<div class="grid g-2">
+  <div class="panel"><h3>📊 Classificação dos Itens</h3><div class="h-sub">Quantidade de SKUs por status de cobertura (6 meses)</div><div class="cwrap" style="height:340px"><canvas id="chartClass"></canvas></div></div>
+  <div class="panel"><h3>⚖️ Tipo de Demanda</h3><div class="h-sub">Distribuição dos itens por tipo de processo</div><div class="cwrap" style="height:340px"><canvas id="chartTipo"></canvas></div></div>
+</div>
+
+<div class="grid g-2b">
+  <div class="panel"><h3>🛒 Top 10 — Necessidade de Compra</h3><div class="h-sub">Itens com maior quantidade a comprar</div><div class="cwrap" style="height:360px"><canvas id="chartNec"></canvas></div></div>
+  <div class="panel"><h3>💰 Top 10 — Valor Estimado de Compra</h3><div class="h-sub">Itens com maior impacto financeiro</div><div class="cwrap" style="height:360px"><canvas id="chartVal"></canvas></div></div>
+</div>
+
+<div class="grid">
+  <div class="panel"><h3>🗂️ Itens e Dispensação Mensal por Classificação</h3><div class="h-sub">Nº de itens, consumo mensal dos pacientes (un/mês) e valor estimado mensal (qtd mensal × valor unitário da Página2) — por categoria</div><div class="cwrap" style="height:330px"><canvas id="chartClass2"></canvas></div></div>
+</div>
+
+<div style="margin-top:22px">
+  <div class="viewtabs">
+    <button class="vtab active" id="vtab-sku" onclick="setView('sku')">📋 Detalhamento por SKU</button>
+    <button class="vtab" id="vtab-pac" onclick="setView('pac')">👥 Pacientes</button>
+  </div>
+
+  <!-- ===== VIEW SKU ===== -->
+  <div id="view-sku">
+    <div class="tablewrap">
+      <div class="tabletop">
+        <div><h3 style="font-size:14px">📋 Detalhamento por SKU</h3><div class="h-sub" id="tblcount" style="margin:4px 0 0">—</div></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <input id="t-search-sku" class="tsearch" placeholder="🔎 Filtrar por SKU ou produto/descrição…">
+          <button class="btn" onclick="exportXLSX()" title="Baixar os itens exibidos em Excel">⬇ Baixar XLSX</button>
+        </div>
+      </div>
+      <div class="tablescroll">
+        <table id="tbl"><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== VIEW PACIENTES ===== -->
+  <div id="view-pac" style="display:none">
+    <div class="grid g-2b" style="margin-bottom:18px">
+      <div class="panel"><h3>🏅 Top 10 Pacientes — Mais Medicamentos</h3><div class="h-sub">Quantidade de medicamentos (SKUs) por paciente</div><div class="cwrap" style="height:340px"><canvas id="chartTopPacQtd"></canvas></div></div>
+      <div class="panel"><h3>💲 Top 10 Pacientes — Maior Valor Unitário</h3><div class="h-sub">Soma do Valor unt. — base DEMANDAS1 / aba LISTA</div><div class="cwrap" style="height:340px"><canvas id="chartTopPacVal"></canvas></div></div>
+    </div>
+    <div class="tablewrap">
+      <div class="tabletop">
+        <div><h3 style="font-size:14px">👥 Detalhamento por Paciente</h3><div class="h-sub" id="tblcountP" style="margin:4px 0 0">—</div></div>
+        <input id="t-search-pac" class="tsearch" placeholder="🔎 Filtrar por paciente, SKU ou produto…">
+      </div>
+      <div class="tablescroll">
+        <table id="tblP"><thead><tr id="theadP"></tr></thead><tbody id="tbodyP"></tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="foot">
+  Dados em tempo real das bases <strong>DEMANDAS1</strong>, <strong>DEMANDAS-ESTOQUE</strong> e <strong>DEMANDAS-PEDIDO</strong>.<br>
+  Necessidade de Compra = (Estoque Máx. 6M − Estoque − Pedido) + (Qtd Mensal ÷ 30 × prazo de 15 dias), quando positivo · Estoque Mín. 3M · Estoque Máx. 6M.<br>
+  Preço/Valor Estimado: aba <strong>PÁGINA2</strong> da DEMANDAS1 · Itens com vários SKUs equivalentes (SKU, SKU1, SKU2…) têm estoque e pedido somados entre todos os SKUs.
+</div>
+
+<script>
+/* ============== CONFIG DAS BASES ============== */
+const SHEETS={
+  lista:  {id:"1gnmR4ajO34mzBncom-8UJoIRp4yTi_247DZ4MDmSPdY", sheet:"LISTA"},
+  estoque:{id:"12bBWileA918gtZ06l9ytOEZV4LmRoY6QzdUp6LyFfc8", gid:"1772958591"},
+  pedido: {id:"1TY3HDceR5PZ8VP59pLW4dgZoORGmG5MEySeuRGsJs8I", gid:"1684067727"},
+};
+// Catálogo de SKUs + valor unitário dentro da própria DEMANDAS1 (PÁGINA2). Tenta variações de nome.
+const PRECOS_SHEET_NAMES=["Página2","PÁGINA2","Pagina2","PÁGINA 2","Página 2","PREÇOS","CATÁLOGO"];
+const PRAZO=15;
+const STATUS_ORDER=["SEM REGISTRO NO ESTOQUE","SEM ESTOQUE","MENOS DE 1 MÊS","ESTOQUE P/ 1 MÊS","ESTOQUE P/ 2 MESES","ESTOQUE P/ 3 MESES","ESTOQUE P/ 4 MESES","ESTOQUE P/ 5 MESES","ESTOQUE P/ 6+ MESES"];
+const RISK=new Set(["SEM REGISTRO NO ESTOQUE","SEM ESTOQUE","MENOS DE 1 MÊS","ESTOQUE P/ 1 MÊS"]);
+const STATUS_COLOR={
+  "SEM REGISTRO NO ESTOQUE":"#94a3b8","SEM ESTOQUE":"#ef4444","MENOS DE 1 MÊS":"#f97316",
+  "ESTOQUE P/ 1 MÊS":"#fb923c","ESTOQUE P/ 2 MESES":"#facc15","ESTOQUE P/ 3 MESES":"#60a5fa",
+  "ESTOQUE P/ 4 MESES":"#3b82f6","ESTOQUE P/ 5 MESES":"#38bdf8","ESTOQUE P/ 6+ MESES":"#00ff88"};
+function badgeColor(s){
+  if(s==="SEM REGISTRO NO ESTOQUE")return"#94a3b8";
+  if(s==="SEM ESTOQUE")return"#ef4444";
+  if(s==="MENOS DE 1 MÊS"||s==="ESTOQUE P/ 1 MÊS")return"#f97316";
+  if(s==="ESTOQUE P/ 6+ MESES")return"#00ff88";
+  return"#3b82f6";
+}
+
+/* ============== HELPERS ============== */
+const TODAY=new Date(); TODAY.setHours(0,0,0,0);
+function normSku(s){ if(s==null)return""; s=String(s); const m=s.match(/\s*\/?\s*(\d+)/); if(m)return m[1]; const d=s.replace(/\D/g,''); return d; }
+function numBr(x){
+  if(x==null||x==="")return 0;
+  if(typeof x==="number")return x;
+  let s=String(x).replace(/R\$/g,'').replace(/\s/g,'').trim();
+  if(s===""||s==="-"||s==="–")return 0;
+  s=s.replace(/\./g,'').replace(',', '.');
+  const v=parseFloat(s);
+  if(!isNaN(v))return v;
+  const m=String(x).match(/-?\d+(\.\d+)?/); return m?parseFloat(m[0]):0;
+}
+function qtyExtract(x){
+  if(x==null)return 0;
+  if(typeof x==="number")return x;
+  const m=String(x).match(/(\d+[\.,]?\d*)/); return m?numBr(m[1]):0;
+}
+function parseGDate(cell){
+  if(cell==null)return null;
+  let v=cell.v;
+  if(typeof v==="string"){
+    let m=v.match(/Date\((\d+),(\d+),(\d+)/); if(m)return new Date(+m[1],+m[2],+m[3]);
+  }
+  let f=(cell.f!=null?cell.f:cell.v); if(f==null)return null; f=String(f).trim();
+  let m=f.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if(m){let y=+m[3]; if(y<100)y+=2000; return new Date(y,+m[2]-1,+m[1]);}
+  m=f.match(/^(\d{4})[.\-](\d{1,2})[.\-](\d{1,2})$/); if(m)return new Date(+m[1],+m[2]-1,+m[3]);
+  return null;
+}
+const cstr=c=>c==null?'':(c.f!=null?String(c.f):(c.v!=null?String(c.v):''));
+const cnum=c=>c==null?0:(typeof c.v==="number"?c.v:numBr(c.f!=null?c.f:c.v));
+const fmtInt=n=>(Math.round(n||0)).toLocaleString('pt-BR');
+const fmtMoney=n=>'R$ '+(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtMoneyK=n=>{n=n||0; if(n>=1000)return 'R$ '+(n/1000).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' Mil'; return fmtMoney(n);};
+const fmtPct=n=>(n==null?'—':(n*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%');
+
+/* ============== GVIZ JSONP (sem CORS) ============== */
+function gviz(cfg){
+  return new Promise((resolve,reject)=>{
+    const cb="__gv"+Math.random().toString(36).slice(2);
+    let url="https://docs.google.com/spreadsheets/d/"+cfg.id+"/gviz/tq?tqx=responseHandler:"+cb+";out:json&headers=1";
+    url += cfg.sheet?("&sheet="+encodeURIComponent(cfg.sheet)):("&gid="+cfg.gid);
+    url += "&cb="+Date.now(); // tenta evitar cache do gviz para refletir edições recentes
+    const sc=document.createElement('script');
+    const to=setTimeout(()=>{cleanup();reject(new Error("Tempo esgotado ao acessar a planilha "+(cfg.sheet||cfg.gid)));},cfg.timeout||18000);
+    function cleanup(){clearTimeout(to);delete window[cb];sc.remove();}
+    window[cb]=function(resp){
+      cleanup();
+      try{
+        if(!resp||!resp.table){reject(new Error("Resposta inválida da planilha"));return;}
+        resolve(resp.table);
+      }catch(e){reject(e);}
+    };
+    sc.onerror=()=>{cleanup();reject(new Error("Falha ao carregar a planilha "+(cfg.sheet||cfg.gid)+". Verifique o compartilhamento ('qualquer pessoa com o link')."));};
+    sc.src=url; document.head.appendChild(sc);
+  });
+}
+function gvizSafe(cfg){ return gviz(cfg).then(t=>t).catch(()=>null); }
+function tableRows(table){ return (table.rows||[]).map(r=>r.c||[]); }
+function colIndex(table,label){
+  const cols=table.cols||[];
+  for(let i=0;i<cols.length;i++){ if((cols[i].label||'').trim().toUpperCase()===label.toUpperCase())return i; }
+  return -1;
+}
+function colMatch(table,sub){ // primeira coluna cujo cabeçalho contém 'sub'
+  const cols=table.cols||[];
+  for(let i=0;i<cols.length;i++){ if((cols[i].label||'').trim().toUpperCase().includes(sub.toUpperCase()))return i; }
+  return -1;
+}
+// Catálogo PÁGINA2: precisa ter uma coluna 'SKU' e uma 'VALOR UNITÁRIO'.
+// Retorna {map:{sku:valor}|null, skus:Set, names:{sku:produto}} ou null se não encontrar coluna SKU.
+async function loadCatalog(id){
+  for(const nm of PRECOS_SHEET_NAMES){
+    const t=await gvizSafe({id,sheet:nm,timeout:9000});
+    if(!(t&&t.cols&&t.rows&&t.rows.length))continue;
+    const cs=colMatch(t,"SKU"); if(cs<0)continue; // sem coluna SKU → não é o catálogo
+    let cv=colMatch(t,"VALOR UNIT"); if(cv<0)cv=colMatch(t,"VALOR"); if(cv<0)cv=colMatch(t,"UNIT"); if(cv<0)cv=colMatch(t,"PRE");
+    let cp=colMatch(t,"PRODUTO"); if(cp<0)cp=colMatch(t,"DESCRI");
+    const cc=colMatch(t,"CLASSIFI");
+    const map={}, skus=new Set(), names={}, classif={};
+    tableRows(t).forEach(r=>{
+      const s=normSku(cstr(r[cs])); if(!s)return; skus.add(s);
+      if(cv>=0){const v=cnum(r[cv]); if(v>0||map[s]==null)map[s]=v;}
+      if(cp>=0&&!names[s]){const n=cstr(r[cp]).trim(); if(n)names[s]=n;}
+      if(cc>=0&&!classif[s]){const cl=cstr(r[cc]).trim().toUpperCase().replace(/\s+/g,' '); if(cl)classif[s]=cl;}
+    });
+    if(skus.size)return {map:(cv>=0?map:null), skus, names, classif, tab:nm};
+  }
+  return null;
+}
+
+/* ============== MODELO DE DADOS ============== */
+let MODEL=null;
+let PRICETAB=null; // {sku: valor unitário} da aba PÁGINA2, ou null se indisponível
+function priceOf(skus,fallback){ // skus: array (primário primeiro). fallback = preço reserva
+  const arr=Array.isArray(skus)?skus:[skus];
+  if(PRICETAB){ for(const s of arr){ if(PRICETAB[s]!=null&&PRICETAB[s]>0)return PRICETAB[s]; } return 0; }
+  return fallback||0; // sem aba de preços ainda → usa reserva (retrocompatível)
+}
+let CATALOG=null; // catálogo PÁGINA2 (universo de SKUs + preços)
+async function buildModel(){
+  // catálogo carrega em paralelo e com tempo-limite — nunca trava o painel
+  const catP=Promise.race([loadCatalog(SHEETS.lista.id).catch(()=>null), new Promise(r=>setTimeout(()=>r(null),15000))]);
+  const [tL,tE,tP]=await Promise.all([gviz(SHEETS.lista),gviz(SHEETS.estoque),gviz(SHEETS.pedido)]);
+  CATALOG=await catP; // aba PÁGINA2 (mesma planilha DEMANDAS1); null se demorar/indisponível
+  PRICETAB=(CATALOG&&CATALOG.map)?CATALOG.map:null;
+
+  // ---- LISTA ----
+  const ci={
+    id:colIndex(tL,"ID PACIENTE"), nome:colIndex(tL,"PACIENTE"), resp:colIndex(tL,"RESPONSÁVEL"),
+    item:colIndex(tL,"ITEM EM PROCESSO"),
+    sku:colIndex(tL,"SKU"), prod:colIndex(tL,"PRODUTO/DESCRIÇÃO"), qtd:colIndex(tL,"QUANTIDADE MENSAL"),
+    princ:colIndex(tL,"PRINCÍPIO ATIVO / CLASSIFICAÇÃO"),
+    tipo:colIndex(tL,"TIPO DE DEMANDA"), un:colIndex(tL,"UNIDADE"),
+    proc:colIndex(tL,"NÚMERO DO PROCESSO"), venc:colIndex(tL,"VENCIMENTO DO PROCESSO"), ini:colIndex(tL,"Data de Inicio"),
+  };
+  // Detecta TODAS as colunas de SKU (SKU, SKU1, SKU2, SKU3, "SKU 2"...) na ordem das colunas
+  const skuCols=[]; (tL.cols||[]).forEach((c,i)=>{ if((c.label||'').trim().toUpperCase().startsWith("SKU"))skuCols.push(i); });
+  if(!skuCols.length&&ci.sku>=0)skuCols.push(ci.sku);
+  let civ=colIndex(tL,"Valor unt."); if(civ<0)(tL.cols||[]).forEach((c,i)=>{if((c.label||'').toLowerCase().includes('valor'))civ=i;});
+  const lista={}; const allPac=new Set(); const pacientes=[];
+  tableRows(tL).forEach(r=>{
+    const skus=skuCols.map(i=>normSku(cstr(r[i]))).filter(Boolean);
+    if(!skus.length)return;
+    const sku=skus[0]; // SKU primário (chave do item)
+    const o=lista[sku]||(lista[sku]={pac:new Set(),qtd:0,item:'',prod:'',princ:'',tipos:new Set(),valunt:[],un:'',skus:new Set()});
+    skus.forEach(s=>o.skus.add(s));
+    const idp=ci.id>=0?cstr(r[ci.id]).trim():''; if(idp){o.pac.add(idp);allPac.add(idp);}
+    const qrow=ci.qtd>=0?qtyExtract(r[ci.qtd]&&(r[ci.qtd].f!=null?r[ci.qtd].f:r[ci.qtd].v)):0;
+    o.qtd+=qrow;
+    const itemNome=ci.item>=0?cstr(r[ci.item]).trim():'';
+    if(!o.item&&itemNome)o.item=itemNome;
+    if(!o.prod&&ci.prod>=0&&cstr(r[ci.prod]).trim())o.prod=cstr(r[ci.prod]).trim();
+    if(!o.princ&&ci.princ>=0&&cstr(r[ci.princ]).trim())o.princ=cstr(r[ci.princ]).trim();
+    const trow=ci.tipo>=0?cstr(r[ci.tipo]).trim().toUpperCase().replace(/\s+/g,' '):'';
+    if(trow)o.tipos.add(trow);
+    const vrow=civ>=0?numBr(r[civ]&&(r[civ].f!=null?r[civ].f:r[civ].v)):0;
+    if(vrow>0)o.valunt.push(vrow);
+    if(!o.un&&ci.un>=0)o.un=cstr(r[ci.un]).trim();
+    pacientes.push({
+      id:idp, nome:ci.nome>=0?cstr(r[ci.nome]).trim():'', responsavel:ci.resp>=0?cstr(r[ci.resp]).trim():'',
+      sku, skus, produto:itemNome||(ci.prod>=0?cstr(r[ci.prod]).trim():'')||('SKU '+sku),
+      qtd:qrow, qtdRaw:(ci.qtd>=0?cstr(r[ci.qtd]).trim():'')||String(qrow||0),
+      tipo:trow||'NÃO INFORMADO', processo:ci.proc>=0?cstr(r[ci.proc]).trim():'',
+      inicio:ci.ini>=0?cstr(r[ci.ini]).trim():'', vencimento:ci.venc>=0?cstr(r[ci.venc]).trim():'',
+      valunt:priceOf(skus,vrow),
+    });
+  });
+
+  // ---- ESTOQUE (Coluna1..8 por índice) ----
+  const est={}; let estTotalBase=0; const lotes=[];
+  tableRows(tE).forEach(r=>{
+    const sku=normSku(cstr(r[0])); if(!sku)return;
+    const estoque=cnum(r[5]), vm=cnum(r[6]), total=cnum(r[7]);
+    const o=est[sku]||(est[sku]={estoque:0,total:0,vm:[],dates:[],un:''});
+    o.estoque+=estoque; o.total+=total; estTotalBase+=total;
+    if(vm>0)o.vm.push([estoque,vm]);
+    if(!o.un&&cstr(r[4]).trim())o.un=cstr(r[4]).trim();
+    const d=parseGDate(r[3]); if(d){o.dates.push(d);} lotes.push({sku,d});
+  });
+
+  // ---- PEDIDO (Coluna3 = pedido em aberto) ----
+  const ped={};
+  tableRows(tP).forEach(r=>{
+    const sku=normSku(cstr(r[0])); if(!sku)return;
+    ped[sku]=(ped[sku]||0)+cnum(r[2]);
+  });
+
+  // ---- UNIVERSO de itens = SKUs principais da LISTA ∪ SKUs do catálogo (exceto variantes) ----
+  const CATnames=(CATALOG&&CATALOG.names)||{};
+  const CATclassif=(CATALOG&&CATALOG.classif)||{};
+  const primaries=new Set(Object.keys(lista));
+  // variantes = SKUs que aparecem como equivalentes de um principal e não são, eles próprios, principais
+  const variantSet=new Set();
+  primaries.forEach(key=>{ lista[key].skus.forEach(s=>{ if(s!==key && !primaries.has(s)) variantSet.add(s); }); });
+  const universe=new Set(primaries);
+  // catálogo adiciona SKUs novos, mas nunca uma variante já representada por um principal (evita estoque em dobro)
+  if(CATALOG&&CATALOG.skus)CATALOG.skus.forEach(s=>{ if(!variantSet.has(s))universe.add(s); });
+  // ---- CONSOLIDA por ITEM. Cada item soma TODOS os seus SKUs equivalentes ----
+  const items=[];
+  [...universe].forEach(sku=>{
+    const d=lista[sku]||{pac:new Set(),qtd:0,prod:'',tipos:new Set(),valunt:[],un:'',skus:new Set([sku])};
+    const skuList=(d.skus&&d.skus.size)?[...d.skus]:[sku]; // SKUs equivalentes (primário primeiro)
+    // soma estoque/pedido/total/validade de TODOS os SKUs equivalentes
+    let estoque=0, pedido=0, estTotal=0, inEst=false, unEst=''; const allDates=[]; const vmRows=[];
+    skuList.forEach(s=>{
+      const e=est[s];
+      if(e){ inEst=true; estoque+=e.estoque; estTotal+=e.total; if(!unEst&&e.un)unEst=e.un;
+        e.dates.forEach(x=>allDates.push(x)); e.vm.forEach(p=>vmRows.push(p)); }
+      pedido+=ped[s]||0;
+    });
+    const qtd=d.qtd;
+    const max6=qtd*6, min3=qtd*3;
+    const cob=qtd>0?(estoque/qtd):(estoque>0?999:0);
+    const pct6=max6>0?(estoque/max6):null;
+    let status;
+    if(!inEst)status="SEM REGISTRO NO ESTOQUE";
+    else if(estoque===0)status="SEM ESTOQUE";
+    else if(cob<1)status="MENOS DE 1 MÊS";
+    else if(cob<2)status="ESTOQUE P/ 1 MÊS";
+    else if(cob<3)status="ESTOQUE P/ 2 MESES";
+    else if(cob<4)status="ESTOQUE P/ 3 MESES";
+    else if(cob<5)status="ESTOQUE P/ 4 MESES";
+    else if(cob<6)status="ESTOQUE P/ 5 MESES";
+    else status="ESTOQUE P/ 6+ MESES";
+    const disp=estoque+pedido, sug=max6-disp;
+    let nec=null; if(sug>0)nec=Math.ceil(sug+(qtd/30)*PRAZO);
+    // preço: PÁGINA2 (priceOf). Reserva (caso aba ainda não exista): valor médio do estoque, depois Valor unt. da LISTA
+    let vmEst=0;
+    if(vmRows.length){const te=vmRows.reduce((a,b)=>a+b[0],0); vmEst=te>0?vmRows.reduce((a,b)=>a+b[0]*b[1],0)/te:(vmRows.reduce((a,b)=>a+b[1],0)/vmRows.length);}
+    const vmFallback=vmEst||(d.valunt.length?d.valunt.reduce((a,b)=>a+b,0)/d.valunt.length:0);
+    const vm=priceOf(skuList,vmFallback);
+    const noPrice=!vm;
+    const vest=(nec&&vm)?nec*vm:0;
+    let tipo; const ts=[...d.tipos];
+    if(ts.length===0)tipo="NÃO INFORMADO";
+    else if(ts.length===1)tipo=ts[0];
+    else tipo="ORDEM JUDICIAL PROCESSO ADMINISTRATIVO";
+    let nextVal=allDates.length?new Date(Math.min(...allDates.map(x=>x.getTime()))):null;
+    let classif=''; for(const s of skuList){ if(CATclassif[s]){classif=CATclassif[s];break;} }
+    if(!classif)classif='SEM CLASSIFICAÇÃO';
+    items.push({sku,skuList,classif,prod:d.item||d.prod||CATnames[sku]||d.princ||('SKU '+sku),un:(d.un||unEst)||'UND',npac:d.pac.size,tipo,tipos:ts,
+      qtd,estoque,pedido,estTotal,min3,max6,pct6,cob,status,nec,vm,vest,noPrice,inEst,nextVal});
+  });
+
+  // vencimentos buckets (base inteira)
+  const buckets={venc:0,d30:0,d60:0,d90:0,acima:0,sem:0};
+  lotes.forEach(l=>{
+    if(!l.d){buckets.sem++;return;}
+    const dd=Math.floor((l.d-TODAY)/864e5);
+    if(dd<0)buckets.venc++; else if(dd<=30)buckets.d30++; else if(dd<=60)buckets.d60++;
+    else if(dd<=90)buckets.d90++; else buckets.acima++;
+  });
+
+  const pacMap={}; Object.keys(lista).forEach(sku=>{pacMap[sku]=[...lista[sku].pac];});
+  MODEL={items,allPac,estTotalBase,estCount:Object.keys(est).length,pedCount:Object.keys(ped).length,buckets,pacMap,pacientes,
+    listaRows:tableRows(tL).length, primarias:primaries.size, catalogo:(CATALOG&&CATALOG.skus?CATALOG.skus.size:0)};
+  return MODEL;
+}
+
+/* ============== PLUGIN DATALABELS (custom) ============== */
+const DataLabels={
+  id:'dl',
+  afterDatasetsDraw(chart,a,opts){
+    const{ctx}=chart; const fn=opts&&opts.formatter; const color=(opts&&opts.color)||'#e7eaf0';
+    const align=(opts&&opts.align)||'end'; const font=(opts&&opts.font)||'800 16px Inter';
+    if(!opts||!opts.display)return;
+    chart.data.datasets.forEach((ds,di)=>{
+      if(opts.datasetIndex!=null&&di!==opts.datasetIndex)return;
+      const meta=chart.getDatasetMeta(di); if(meta.hidden)return;
+      meta.data.forEach((el,i)=>{
+        const v=ds.data[i]; if(v==null||(v===0&&!opts.showZero))return;
+        const txt=fn?fn(v,i,di):String(v); if(txt==null||txt==='')return;
+        ctx.save();ctx.font=font;ctx.fillStyle=color;ctx.textBaseline='middle';ctx.textAlign='center';
+        if(el.startAngle!==undefined){ // arco (donut/pizza)
+          if(el.endAngle-el.startAngle<0.06){ctx.restore();return;}
+          const a=(el.startAngle+el.endAngle)/2;
+          if(opts.outside){
+            const r=el.outerRadius+(opts.outsideOffset||16);
+            const x=el.x+Math.cos(a)*r, y=el.y+Math.sin(a)*r;
+            ctx.textAlign=Math.cos(a)>=0?'left':'right';
+            ctx.fillText(txt,x,y);
+          } else {
+            const r=(el.innerRadius+el.outerRadius)/2;
+            ctx.fillText(txt,el.x+Math.cos(a)*r,el.y+Math.sin(a)*r);
+          }
+        } else {
+          const horiz=chart.options.indexAxis==='y';
+          if(horiz){ctx.textAlign='left';ctx.fillText(txt,el.x+6,el.y);}
+          else{ctx.fillText(txt,el.x,el.y-8);}
+        }
+        ctx.restore();
+      });
+    });
+  }
+};
+Chart.register(DataLabels);
+Chart.defaults.color='#94a3b8';
+Chart.defaults.font.family='Inter';
+Chart.defaults.font.size=11.5;
+
+/* ============== STATE / FILTERS ============== */
+let CH={};
+function getFiltered(){
+  const q=document.getElementById('f-search').value.trim().toLowerCase();
+  const tp=document.getElementById('f-tipo').value;
+  const st=document.getElementById('f-status').value;
+  const cl=document.getElementById('f-classif').value;
+  const onlyRisk=document.getElementById('f-risk').checked;
+  let arr=MODEL.items.filter(it=>{
+    if(q){const hay=(it.sku+' '+it.prod+' '+((it.skuList||[]).join(' '))).toLowerCase(); if(!hay.includes(q))return false;}
+    if(tp&&it.tipo!==tp)return false;
+    if(st&&it.status!==st)return false;
+    if(cl&&it.classif!==cl)return false;
+    if(onlyRisk&&!RISK.has(it.status))return false;
+    return true;
+  });
+  arr.sort((a,b)=>(b.nec||0)-(a.nec||0)); // padrão: maior necessidade de compra
+  return arr;
+}
+
+/* ============== RENDER KPIs ============== */
+function renderKPIs(arr){
+  const totItens=arr.length;
+  const risco=arr.filter(it=>RISK.has(it.status)).length;
+  const pctRisk=totItens?risco/totItens:0;
+  const totPac=pacSetSize(arr);
+  const valEst=arr.reduce((a,it)=>a+(it.vest||0),0);
+  const valEstoque=arr.reduce((a,it)=>a+(it.estTotal||it.estoque*it.vm||0),0);
+  const riskOn=document.getElementById('f-risk').checked;
+  const cards=[
+    {lbl:"Total de Itens",val:fmtInt(totItens),foot:(CATALOG&&CATALOG.skus)?("SKUs únicos do catálogo "+(CATALOG.tab||'PÁGINA2')):"SKUs distintos (aba LISTA)",ic:"📦",cls:""},
+    {lbl:"Itens em Risco",val:fmtInt(risco),foot:"sem registro, sem estoque ou < 2 meses",ic:"⚠️",cls:"crit",oc:"toggleRisk()",active:riskOn},
+    {lbl:"% Itens em Risco",val:fmtPct(pctRisk),foot:"do total filtrado",ic:"📉",cls:pctRisk>=.3?"warn":"",oc:"toggleRisk()",active:riskOn},
+    {lbl:"Total de Pacientes",val:fmtInt(totPac),foot:"ID PACIENTE distintos",ic:"👥",cls:""},
+    {lbl:"Valor Estimado Compra",val:fmtMoneyK(valEst),foot:"necessidade × valor (PÁGINA2)",ic:"🛒",cls:"money"},
+    {lbl:"Valor Estoque Atual",val:fmtMoneyK(valEstoque),foot:"itens em exibição",ic:"💵",cls:"good"},
+  ];
+  document.getElementById('kpis').innerHTML=cards.map(c=>`
+    <div class="kpi ${c.cls} ${c.oc?'clk':''} ${c.active?'active':''}" ${c.oc?`onclick="${c.oc}"`:''}><div class="lbl">${c.lbl}</div>
+      <div class="ic" style="background:rgba(255,255,255,.05)">${c.ic}</div>
+      <div class="val">${c.val}</div><div class="foot">${c.foot}</div></div>`).join('');
+}
+function pacSetSize(arr){
+  const s=new Set();
+  arr.forEach(it=>{ ((MODEL.pacMap&&MODEL.pacMap[it.sku])||[]).forEach(p=>s.add(p)); });
+  return s.size;
+}
+
+/* ============== CHARTS ============== */
+function destroy(k){ if(CH[k]){CH[k].destroy();delete CH[k];} }
+function clickFilter(id,val){const el=document.getElementById(id);el.value=(String(el.value)===String(val))?'':val;document.getElementById('filtersBar').style.display='grid';apply();}
+function onChartClick(chart,cb){
+  chart.options.onClick=(e)=>{
+    let els=chart.getElementsAtEventForMode(e,'nearest',{intersect:true},true);
+    if(!els.length)els=chart.getElementsAtEventForMode(e,'nearest',{intersect:false},true);
+    if(els.length)cb(els[0].index);
+  };
+  chart.options.onHover=(e)=>{if(e&&e.native&&e.native.target)e.native.target.style.cursor='pointer';};
+}
+function renderCharts(arr){
+  // 1 Classificação
+  const counts=STATUS_ORDER.map(s=>arr.filter(it=>it.status===s).length);
+  destroy('class');
+  CH.class=new Chart(document.getElementById('chartClass'),{
+    type:'bar',
+    data:{labels:STATUS_ORDER.map(s=>s.replace('ESTOQUE P/ ','').replace('SEM REGISTRO NO ESTOQUE','SEM REGISTRO')),
+      datasets:[{data:counts,backgroundColor:STATUS_ORDER.map(s=>STATUS_COLOR[s]),borderRadius:6,barThickness:18}]},
+    options:{indexAxis:'y',maintainAspectRatio:false,layout:{padding:{right:56}},plugins:{legend:{display:false},
+      dl:{display:true,formatter:v=>v||'',color:'#cfd6e4'},
+      tooltip:{callbacks:{label:c=>c.parsed.x+' itens'}}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{precision:0}},y:{grid:{display:false},ticks:{font:{size:10.5}}}}}
+  });
+  onChartClick(CH.class,i=>clickFilter('f-status',STATUS_ORDER[i]));
+  // 2 Tipo demanda (donut)
+  const tipoMap={}; arr.forEach(it=>tipoMap[it.tipo]=(tipoMap[it.tipo]||0)+1);
+  const tl=Object.keys(tipoMap); const tv=tl.map(k=>tipoMap[k]); const tot=tv.reduce((a,b)=>a+b,0)||1;
+  const tcol={"ORDEM JUDICIAL":"#3b82f6","PROCESSO ADMINISTRATIVO":"#a855f7","ORDEM JUDICIAL PROCESSO ADMINISTRATIVO":"#00ff88","NÃO INFORMADO":"#6b7280"};
+  destroy('tipo');
+  CH.tipo=new Chart(document.getElementById('chartTipo'),{
+    type:'doughnut',
+    data:{labels:tl,datasets:[{data:tv,backgroundColor:tl.map(k=>tcol[k]||"#22d3ee"),borderColor:'#1a1a24',borderWidth:3,hoverOffset:8}]},
+    options:{maintainAspectRatio:false,cutout:'58%',layout:{padding:{top:22,bottom:10,left:64,right:64}},plugins:{
+      legend:{position:'bottom',labels:{boxWidth:11,padding:14,font:{size:11}}},
+      dl:{display:true,outside:true,outsideOffset:16,color:'#ffffff',font:'800 16px Inter',formatter:(v)=>v+' ('+(v/tot*100).toFixed(0)+'%)'},
+      tooltip:{callbacks:{label:c=>c.label+': '+c.parsed+' itens ('+(c.parsed/tot*100).toFixed(1)+'%)'}}}}
+  });
+  onChartClick(CH.tipo,i=>clickFilter('f-tipo',tl[i]));
+  // 3 Top necessidade
+  const nec=arr.filter(it=>it.nec).sort((a,b)=>b.nec-a.nec).slice(0,10);
+  destroy('nec');
+  CH.nec=new Chart(document.getElementById('chartNec'),{
+    type:'bar',
+    data:{labels:nec.map(it=>shortName(it.prod)),datasets:[{data:nec.map(it=>it.nec),backgroundColor:'#3b82f6',borderRadius:6,barThickness:16}]},
+    options:{indexAxis:'y',maintainAspectRatio:false,layout:{padding:{right:56}},plugins:{legend:{display:false},
+      dl:{display:true,formatter:v=>fmtInt(v),color:'#cfd6e4'},
+      tooltip:{callbacks:{title:i=>nec[i[0].dataIndex].sku+' — '+nec[i[0].dataIndex].prod,label:c=>'Necessidade: '+fmtInt(c.parsed.x)+' '+ (nec[c.dataIndex].un||'')}}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.05)'}},y:{grid:{display:false},ticks:{font:{size:10}}}}}
+  });
+  onChartClick(CH.nec,i=>clickFilter('f-search',nec[i].sku));
+  // 4 Top valor
+  const vv=arr.filter(it=>it.vest>0).sort((a,b)=>b.vest-a.vest).slice(0,10);
+  destroy('val');
+  CH.val=new Chart(document.getElementById('chartVal'),{
+    type:'bar',
+    data:{labels:vv.map(it=>shortName(it.prod)),datasets:[{data:vv.map(it=>it.vest),backgroundColor:'#00ff88',borderRadius:6,barThickness:16}]},
+    options:{indexAxis:'y',maintainAspectRatio:false,layout:{padding:{right:56}},plugins:{legend:{display:false},
+      dl:{display:true,formatter:v=>fmtMoneyK(v),color:'#bdf5d6'},
+      tooltip:{callbacks:{title:i=>vv[i[0].dataIndex].sku+' — '+vv[i[0].dataIndex].prod,label:c=>fmtMoney(c.parsed.x)}}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{callback:v=>fmtMoneyK(v)}},y:{grid:{display:false},ticks:{font:{size:10}}}}}
+  });
+  onChartClick(CH.val,i=>clickFilter('f-search',vv[i].sku));
+  // 5 Por Classificação (MEDICAMENTOS / MMH / FÓRMULAS)
+  const CAT_ORDER=["MEDICAMENTOS","MMH","FÓRMULAS E SUPLEMENTOS"];
+  const cm={};
+  arr.forEach(it=>{const cat=it.classif||'SEM CLASSIFICAÇÃO';const o=cm[cat]||(cm[cat]={count:0,qtd:0,valor:0});o.count++;o.qtd+=it.qtd||0;o.valor+=(it.qtd||0)*(it.vm||0);});
+  const cats=[...CAT_ORDER.filter(c=>cm[c]),...Object.keys(cm).filter(c=>!CAT_ORDER.includes(c))];
+  const catLabel=c=>c.replace('FÓRMULAS E SUPLEMENTOS','FÓRMULAS E SUPL.').replace('SEM CLASSIFICAÇÃO','SEM CLASSIF.');
+  destroy('class2');
+  CH.class2=new Chart(document.getElementById('chartClass2'),{
+    type:'bar',
+    data:{labels:cats.map(catLabel),datasets:[
+      {label:'Valor Estimado Mensal (R$)',data:cats.map(c=>cm[c].valor),backgroundColor:'#00ff88',borderRadius:6,yAxisID:'y',order:2,maxBarThickness:90},
+      {label:'Nº de Itens',data:cats.map(c=>cm[c].count),backgroundColor:'#3b82f6',borderRadius:6,yAxisID:'y1',order:1,maxBarThickness:90}
+    ]},
+    options:{maintainAspectRatio:false,plugins:{
+      legend:{position:'top',labels:{boxWidth:11,font:{size:11}}},
+      dl:{display:true,color:'#e7eaf0',font:'800 16px Inter',formatter:(v,i,di)=>di===0?(v?fmtMoneyK(v):''):fmtInt(v)},
+      tooltip:{callbacks:{
+        label:c=>c.datasetIndex===0?('Valor estimado/mês: '+fmtMoney(cm[cats[c.dataIndex]].valor)):('Nº de itens: '+fmtInt(cm[cats[c.dataIndex]].count)),
+        afterBody:its=>['Dispensação mensal: '+fmtInt(cm[cats[its[0].dataIndex]].qtd)+' un/mês']
+      }}},
+      scales:{
+        y:{position:'left',grid:{color:'rgba(255,255,255,.05)'},ticks:{callback:v=>fmtMoneyK(v)},title:{display:true,text:'R$ / mês',color:'#94a3b8',font:{size:10}}},
+        y1:{position:'right',grid:{display:false},ticks:{precision:0},title:{display:true,text:'Nº de itens',color:'#94a3b8',font:{size:10}}},
+        x:{grid:{display:false},ticks:{font:{size:11.5}}}
+      }}
+  });
+  onChartClick(CH.class2,i=>clickFilter('f-classif',cats[i]));
+}
+function shortName(p){p=p||'';p=p.replace(/,.*$/,'').replace(/\s+\d+\s*(mg|ml|g|mcg|ui|cpd).*$/i,'');return p.length>30?p.slice(0,30)+'…':p;}
+
+/* ============== TABLE ============== */
+const COLS=[
+  {k:'npac',t:'Nº Pac.',l:false,f:v=>fmtInt(v)},
+  {k:'sku',t:'SKU',l:true,f:(v,it)=>`<span class="sku">${v}</span>`+((it.skuList&&it.skuList.length>1)?`<span class="eqv" title="SKUs equivalentes: ${it.skuList.join(', ')}">+${it.skuList.length-1}</span>`:'')},
+  {k:'prod',t:'Produto / Descrição',l:true,f:(v,it)=>`<div class="prod" title="${(it.prod||'').replace(/"/g,'&quot;')}">${v}</div>`},
+  {k:'un',t:'Un.',l:true,f:v=>v},
+  {k:'qtd',t:'Qtd Mensal',l:false,f:v=>fmtInt(v)},
+  {k:'estoque',t:'Estoque',l:false,f:v=>fmtInt(v)},
+  {k:'status',t:'Status Cobertura',l:false,f:(v)=>`<span class="badge" style="background:${badgeColor(v)}1f;color:${badgeColor(v)};border:1px solid ${badgeColor(v)}40">${v.replace('ESTOQUE P/ ','')}</span>`},
+  {k:'pct6',t:'% Cob. 6M',l:false,f:v=>fmtPct(v)},
+  {k:'pedido',t:'Pedido Aberto',l:false,f:v=>fmtInt(v)},
+  {k:'min3',t:'Mín (3M)',l:false,f:v=>fmtInt(v)},
+  {k:'max6',t:'Máx (6M)',l:false,f:v=>fmtInt(v)},
+  {k:'nec',t:'Necess. Compra',l:false,f:v=>v?`<strong style="color:#7dd3fc">${fmtInt(v)}</strong>`:'—'},
+  {k:'vm',t:'Valor Médio',l:false,f:(v,it)=>v?fmtMoney(v):`<span class="noprice">SEM PREÇO</span>`},
+  {k:'vest',t:'Valor Est. Compra',l:false,f:v=>v?`<strong style="color:#bdf5d6">${fmtMoney(v)}</strong>`:'—'},
+];
+let SORTK='nec',SORTD=-1;
+function subPacTable(ps){
+  if(!ps.length)return '';
+  const tc=t=>TIPO_COLOR[t]||'#22d3ee';
+  const head=`<tr><th class="l">Paciente</th><th class="l">Responsável</th><th class="l">Data de Cadastro do Paciente</th><th>Qtd Mensal</th><th class="l">Tipo de Demanda</th><th class="l">Nº do Processo</th><th class="l">Vencimento</th><th>Valor Unt.</th></tr>`;
+  const body=ps.map(p=>`<tr>
+    <td class="l"><strong>${p.nome||('Paciente '+(p.id||''))}</strong></td>
+    <td class="l">${p.responsavel||'—'}</td>
+    <td class="l">${p.inicio||'—'}</td>
+    <td>${p.qtdRaw||fmtInt(p.qtd)}</td>
+    <td class="l"><span class="badge" style="background:${tc(p.tipo)}1f;color:${tc(p.tipo)};border:1px solid ${tc(p.tipo)}40">${p.tipo}</span></td>
+    <td class="l">${p.processo||'—'}</td>
+    <td class="l">${p.vencimento||'—'}</td>
+    <td>${p.valunt?fmtMoney(p.valunt):'—'}</td>
+  </tr>`).join('');
+  return `<div class="subwrap"><div class="subtitle">👥 Pacientes vinculados (${ps.length})</div><table class="subtable">${head}${body}</table></div>`;
+}
+function toggleSub(sku,el){
+  const sub=document.getElementById('sub-'+sku); if(!sub)return;
+  const hidden=sub.style.display==='none'||!sub.style.display;
+  sub.style.display=hidden?'table-row':'none';
+  const ch=el.querySelector('.chev'); if(ch)ch.textContent=hidden?'▾':'▸';
+  const tr=el.closest('tr'); if(tr)tr.classList.toggle('expanded',hidden);
+}
+function exportXLSX(){
+  if(typeof XLSX==='undefined'){alert('Biblioteca de Excel ainda carregando. Tente de novo em 1 segundo.');return;}
+  const arr=getFiltered();
+  const rows=arr.map(it=>({
+    'SKU':it.sku,
+    'SKUs Equivalentes':(it.skuList||[]).join(' / '),
+    'Produto / Descrição':it.prod,
+    'Classificação':it.classif,
+    'Unidade':it.un,
+    'Nº de Pacientes':it.npac,
+    'Tipo de Demanda':it.tipo,
+    'Quantidade Mensal':it.qtd,
+    'Estoque Atual':it.estoque,
+    'Pedido em Aberto':it.pedido,
+    'Estoque Mín (3M)':it.min3,
+    'Estoque Máx (6M)':it.max6,
+    '% Cobertura 6M':it.pct6==null?'':+(it.pct6*100).toFixed(1),
+    'Cobertura (meses)':+(it.cob||0).toFixed(2),
+    'Status Cobertura':it.status,
+    'Necessidade de Compra':it.nec||'',
+    'Valor Médio (R$)':it.vm||0,
+    'Valor Estimado de Compra (R$)':it.vest||0,
+  }));
+  const ws=XLSX.utils.json_to_sheet(rows);
+  ws['!cols']=[{wch:9},{wch:16},{wch:42},{wch:22},{wch:8},{wch:12},{wch:30},{wch:14},{wch:12},{wch:14},{wch:12},{wch:12},{wch:12},{wch:14},{wch:22},{wch:18},{wch:14},{wch:20}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Detalhamento SKU');
+  XLSX.writeFile(wb,'detalhamento-sku-'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+function renderTable(arr){
+  const PBY={}; (MODEL.pacientes||[]).forEach(p=>{(PBY[p.sku]=PBY[p.sku]||[]).push(p);});
+  document.getElementById('thead').innerHTML=`<th class="l" style="width:32px"></th>`+COLS.map(c=>`<th class="${c.l?'l':''}" data-k="${c.k}">${c.t} <span class="ar">${SORTK===c.k?(SORTD<0?'▼':'▲'):'⇅'}</span></th>`).join('');
+  document.querySelectorAll('#thead th[data-k]').forEach(th=>th.onclick=()=>{
+    const k=th.dataset.k; if(!k)return; if(SORTK===k)SORTD*=-1; else{SORTK=k;SORTD=-1;}
+    apply();
+  });
+  let rows=[...arr];
+  const num=new Set(['npac','qtd','estoque','pct6','pedido','min3','max6','nec','vm','vest','cob']);
+  rows.sort((a,b)=>{let x=a[SORTK],y=b[SORTK];
+    if(num.has(SORTK)){x=x||0;y=y||0;return(x-y)*SORTD;}
+    x=String(x||'');y=String(y||'');return x.localeCompare(y)*SORTD;});
+  document.getElementById('tbody').innerHTML=rows.map(it=>{
+    const maxV=it.max6||1; const pctw=Math.min(100,(it.estoque/maxV)*100);
+    const ps=PBY[it.sku]||[];
+    const toggle=`<td class="l togglecell" ${ps.length?`onclick="toggleSub('${it.sku}',this)" title="Ver pacientes"`:''}>${ps.length?'<span class="chev">▸</span>':''}</td>`;
+    const main=`<tr class="mainrow">`+toggle+COLS.map(c=>{
+      const val=c.f(it[c.k],it);
+      if(c.k==='estoque')return `<td class="barcell"><div class="barbg" style="width:${pctw}%;background:${badgeColor(it.status)}"></div>${val}</td>`;
+      return `<td class="${c.l?'l':''}">${val}</td>`;
+    }).join('')+`</tr>`;
+    const sub=ps.length?`<tr class="subrow" id="sub-${it.sku}" style="display:none"><td colspan="${COLS.length+1}">${subPacTable(ps)}</td></tr>`:'';
+    return main+sub;
+  }).join('');
+  document.getElementById('tblcount').textContent=`${fmtInt(arr.length)} itens exibidos · clique na seta ▸ para ver os pacientes · necessidade total de compra: ${fmtMoney(arr.reduce((a,it)=>a+(it.vest||0),0))}`;
+}
+
+/* ============== PACIENTES ============== */
+function skuPassesStock(it){
+  const st=document.getElementById('f-status').value;
+  const cl=document.getElementById('f-classif').value;
+  const onlyRisk=document.getElementById('f-risk').checked;
+  if(st&&it.status!==st)return false;
+  if(cl&&it.classif!==cl)return false;
+  if(onlyRisk&&!RISK.has(it.status))return false;
+  return true;
+}
+function getFilteredPatients(){
+  const q=document.getElementById('f-search').value.trim().toLowerCase();
+  const tp=document.getElementById('f-tipo').value;
+  const tparts = tp==='ORDEM JUDICIAL PROCESSO ADMINISTRATIVO' ? ['ORDEM JUDICIAL','PROCESSO ADMINISTRATIVO','ORDEM JUDICIAL PROCESSO ADMINISTRATIVO'] : [tp];
+  const okSku=new Set(MODEL.items.filter(skuPassesStock).map(it=>it.sku));
+  return MODEL.pacientes.filter(p=>{
+    if(!okSku.has(p.sku))return false;
+    if(tp&&!tparts.includes(p.tipo))return false;
+    if(q){const hay=((p.nome||'')+' '+(p.sku||'')+' '+((p.skus||[]).join(' '))+' '+(p.produto||'')+' '+(p.responsavel||'')).toLowerCase(); if(!hay.includes(q))return false;}
+    return true;
+  });
+}
+function shortPac(n){n=(n||'Sem nome').trim();return n.length>22?n.slice(0,22)+'…':n;}
+const TIPO_COLOR={"ORDEM JUDICIAL":"#3b82f6","PROCESSO ADMINISTRATIVO":"#a855f7","ORDEM JUDICIAL PROCESSO ADMINISTRATIVO":"#00ff88","NÃO INFORMADO":"#6b7280"};
+const COLS_P=[
+  {k:'nome',t:'Paciente',l:true,f:(v,p)=>`<strong>${v||('Paciente '+p.id)}</strong>`},
+  {k:'responsavel',t:'Responsável',l:true,f:v=>`<span class="prod" style="max-width:180px">${v||'—'}</span>`},
+  {k:'inicio',t:'Data de Cadastro do Paciente',l:true,f:v=>v||'—'},
+  {k:'sku',t:'SKU',l:true,f:v=>`<span class="sku">${v}</span>`},
+  {k:'produto',t:'Produto / Descrição',l:true,f:(v,p)=>`<div class="prod" title="${(p.produto||'').replace(/"/g,'&quot;')}">${v}</div>`},
+  {k:'qtdRaw',t:'Qtd Mensal',l:true,f:v=>v||'—'},
+  {k:'tipo',t:'Tipo de Demanda',l:false,f:v=>`<span class="badge" style="background:${(TIPO_COLOR[v]||'#22d3ee')}1f;color:${TIPO_COLOR[v]||'#22d3ee'};border:1px solid ${(TIPO_COLOR[v]||'#22d3ee')}40">${v}</span>`},
+  {k:'processo',t:'Nº do Processo',l:true,f:v=>`<span style="font-variant-numeric:tabular-nums;color:var(--muted)">${v||'—'}</span>`},
+  {k:'vencimento',t:'Vencimento',l:true,f:v=>v||'—'},
+  {k:'valunt',t:'Valor Unt.',l:false,f:v=>v?fmtMoney(v):`<span class="noprice">—</span>`},
+];
+let SORTKP='valunt',SORTDP=-1;
+function renderPatients(){
+  const rowsAll=getFilteredPatients();
+  // agrega por paciente (para os rankings)
+  const ag={};
+  rowsAll.forEach(p=>{const k=(p.id||'')+'|'+(p.nome||'');const o=ag[k]||(ag[k]={key:k,nome:p.nome||('Paciente '+p.id),skus:new Set(),qtdtot:0,val:0});o.skus.add(p.sku);o.qtdtot+=p.qtd||0;o.val+=p.valunt||0;});
+  const arr=Object.values(ag);
+  const byQtd=[...arr].sort((a,b)=>b.skus.size-a.skus.size||b.qtdtot-a.qtdtot).slice(0,10);
+  const byVal=[...arr].filter(a=>a.val>0).sort((a,b)=>b.val-a.val).slice(0,10);
+  const isSel=k=>PATFILTER&&PATFILTER===k;
+  destroy('tpq');
+  CH.tpq=new Chart(document.getElementById('chartTopPacQtd'),{
+    type:'bar',
+    data:{labels:byQtd.map(p=>shortPac(p.nome)),datasets:[{data:byQtd.map(p=>p.skus.size),
+      backgroundColor:byQtd.map(p=>isSel(p.key)?'#00ff88':(PATFILTER?'#6d6a8a':'#a855f7')),borderRadius:6,barThickness:16}]},
+    options:{indexAxis:'y',maintainAspectRatio:false,layout:{padding:{right:56}},plugins:{legend:{display:false},
+      dl:{display:true,formatter:v=>fmtInt(v),color:'#e5d6ff'},
+      tooltip:{callbacks:{title:i=>byQtd[i[0].dataIndex].nome,label:c=>c.parsed.x+' medicamentos — clique para filtrar'}}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{precision:0}},y:{grid:{display:false},ticks:{font:{size:10.5}}}}}
+  });
+  onChartClick(CH.tpq,i=>{const k=byQtd[i].key;PATFILTER=isSel(k)?null:k;renderPatients();});
+  destroy('tpv');
+  CH.tpv=new Chart(document.getElementById('chartTopPacVal'),{
+    type:'bar',
+    data:{labels:byVal.map(p=>shortPac(p.nome)),datasets:[{data:byVal.map(p=>p.val),
+      backgroundColor:byVal.map(p=>isSel(p.key)?'#a855f7':(PATFILTER?'#3f6b53':'#00ff88')),borderRadius:6,barThickness:16}]},
+    options:{indexAxis:'y',maintainAspectRatio:false,layout:{padding:{right:56}},plugins:{legend:{display:false},
+      dl:{display:true,formatter:v=>fmtMoneyK(v),color:'#bdf5d6'},
+      tooltip:{callbacks:{title:i=>byVal[i[0].dataIndex].nome,label:c=>fmtMoney(c.parsed.x)+' — clique para filtrar'}}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{callback:v=>fmtMoneyK(v)}},y:{grid:{display:false},ticks:{font:{size:10.5}}}}}
+  });
+  onChartClick(CH.tpv,i=>{const k=byVal[i].key;PATFILTER=isSel(k)?null:k;renderPatients();});
+  // tabela (aplica o paciente selecionado, se houver)
+  const rows = PATFILTER ? rowsAll.filter(p=>((p.id||'')+'|'+(p.nome||''))===PATFILTER) : rowsAll;
+  document.getElementById('theadP').innerHTML=COLS_P.map(c=>`<th class="${c.l?'l':''}" data-k="${c.k}">${c.t} <span class="ar">${SORTKP===c.k?(SORTDP<0?'▼':'▲'):'⇅'}</span></th>`).join('');
+  document.querySelectorAll('#theadP th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(SORTKP===k)SORTDP*=-1;else{SORTKP=k;SORTDP=-1;}renderPatients();});
+  const num=new Set(['qtd','valunt']);
+  const sk=SORTKP==='qtdRaw'?'qtd':SORTKP;
+  const sorted=[...rows].sort((a,b)=>{let x=a[sk],y=b[sk];if(num.has(sk)){return((x||0)-(y||0))*SORTDP;}return String(x||'').localeCompare(String(y||''))*SORTDP;});
+  document.getElementById('tbodyP').innerHTML=sorted.map(p=>`<tr>`+COLS_P.map(c=>`<td class="${c.l?'l':''}">${c.f(p[c.k],p)}</td>`).join('')+`</tr>`).join('');
+  const totVal=rows.reduce((a,p)=>a+(p.valunt||0),0);
+  const chip = PATFILTER ? `<span class="patchip" onclick="clearPat()">👤 ${((rows[0]&&rows[0].nome)||PATFILTER.split('|')[1]||'Paciente')} ✕</span> ` : '';
+  document.getElementById('tblcountP').innerHTML = chip + `${fmtInt(rows.length)} registros · ${fmtInt(arr.length)} pacientes distintos · valor unitário total: ${fmtMoney(totVal)}`;
+}
+
+/* ============== VIEW / APPLY ============== */
+let VIEW='sku';
+let PATFILTER=null;
+function clearPat(){PATFILTER=null;renderPatients();}
+function setView(v){
+  VIEW=v;
+  document.getElementById('view-sku').style.display=v==='sku'?'':'none';
+  document.getElementById('view-pac').style.display=v==='pac'?'':'none';
+  document.getElementById('vtab-sku').classList.toggle('active',v==='sku');
+  document.getElementById('vtab-pac').classList.toggle('active',v==='pac');
+  apply();
+}
+function toggleFilters(){
+  const f=document.getElementById('filtersBar');
+  const open=f.style.display==='none';
+  f.style.display=open?'grid':'none';
+  document.getElementById('btnFilters').style.background=open?'#222232':'';
+}
+function toggleRisk(){ // clique no card "Itens em Risco" / "% em Risco"
+  const c=document.getElementById('f-risk'); c.checked=!c.checked;
+  document.getElementById('filtersBar').style.display='grid';
+  setView('sku');
+  if(c.checked) setTimeout(()=>document.querySelector('.viewtabs').scrollIntoView({behavior:'smooth',block:'start'}),60);
+}
+function syncSearchBoxes(){ // mantém as buscas (global + tabelas) em sincronia
+  const v=document.getElementById('f-search').value;
+  ['t-search-sku','t-search-pac'].forEach(id=>{const el=document.getElementById(id);if(el&&el!==document.activeElement)el.value=v;});
+}
+/* ============== TAGS DE FILTROS ATIVOS ============== */
+const VAL_LABELS={venc:'Vencidos',d30:'Vence ≤ 30 dias',d60:'Vence ≤ 60 dias',d90:'Vence ≤ 90 dias',acima:'Acima de 90 dias',sem:'Sem validade'};
+const FILTER_DEFS=[
+  {id:'f-search',label:'Busca'},
+  {id:'f-tipo',label:'Tipo de Demanda'},
+  {id:'f-status',label:'Status'},
+  {id:'f-classif',label:'Classificação'},
+  {id:'f-risk',label:'Apenas em risco',checkbox:true},
+];
+function clearOne(id){const el=document.getElementById(id); if(el.type==='checkbox')el.checked=false; else el.value=''; apply();}
+function clearAllFilters(){['f-search','f-tipo','f-status','f-classif'].forEach(id=>{document.getElementById(id).value='';}); document.getElementById('f-risk').checked=false; apply();}
+function updateChips(){
+  const box=document.getElementById('chips'); let html='', n=0;
+  FILTER_DEFS.forEach(fd=>{
+    const el=document.getElementById(fd.id);
+    let active=false, val='';
+    if(fd.checkbox){active=el.checked; val='Sim';}
+    else {active=!!(el.value&&el.value.trim()); val=fd.map?(fd.map[el.value]||el.value):el.value;}
+    const fld=el.closest('.fld')||el.closest('.chk'); if(fld)fld.classList.toggle('active',active);
+    if(active){n++; html+=`<span class="chip"><span class="chip-k">${fd.label}:</span> ${String(val).replace(/</g,'&lt;')} <span class="chip-x" title="Remover" onclick="clearOne('${fd.id}')">×</span></span>`;}
+  });
+  if(n>1)html+=`<span class="chip chip-clear" onclick="clearAllFilters()">Limpar todos ✕</span>`;
+  box.innerHTML=html; box.style.display=n?'flex':'none';
+}
+function apply(){
+  if(!MODEL)return;
+  syncSearchBoxes();
+  updateChips();
+  const arr=getFiltered();
+  renderKPIs(arr); renderCharts(arr); renderTable(arr);
+  if(VIEW==='pac')renderPatients();
+}
+
+/* ============== INIT ============== */
+function fillFilters(){
+  const tipos=[...new Set(MODEL.items.map(it=>it.tipo))].sort();
+  document.getElementById('f-tipo').innerHTML='<option value="">Todos</option>'+tipos.map(t=>`<option value="${t}">${t}</option>`).join('');
+  const sts=STATUS_ORDER.filter(s=>MODEL.items.some(it=>it.status===s));
+  document.getElementById('f-status').innerHTML='<option value="">Todos</option>'+sts.map(s=>`<option value="${s}">${s}</option>`).join('');
+  const CL_ORDER=["MEDICAMENTOS","MMH","FÓRMULAS E SUPLEMENTOS","SEM CLASSIFICAÇÃO"];
+  const cls=[...new Set(MODEL.items.map(it=>it.classif))];
+  cls.sort((a,b)=>{const ia=CL_ORDER.indexOf(a),ib=CL_ORDER.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib);});
+  document.getElementById('f-classif').innerHTML='<option value="">Todas</option>'+cls.map(c=>`<option value="${c}">${c}</option>`).join('');
+  ['f-search','f-tipo','f-status','f-classif','f-risk'].forEach(id=>{
+    document.getElementById(id).addEventListener('input',apply);
+    document.getElementById(id).addEventListener('change',apply);
+  });
+  // buscas nas próprias tabelas (espelham a busca global)
+  ['t-search-sku','t-search-pac'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el)el.addEventListener('input',()=>{document.getElementById('f-search').value=el.value;apply();});
+  });
+}
+async function reloadAll(){
+  const L=document.getElementById('loading'),E=document.getElementById('loaderr');
+  L.style.display='grid'; E.textContent='';
+  const slow=setTimeout(()=>{E.innerHTML='Se você está vendo isto numa <strong>janela de pré-visualização</strong>, abra em um navegador (botão <strong>“Abrir em Google Chrome”</strong>) — a prévia bloqueia a conexão ao Google Sheets.<br><br>Se já estiver no navegador e continuar, atualize com Ctrl/Cmd+Shift+R e confirme que as 3 planilhas estão como “qualquer pessoa com o link pode ver”.';},9000);
+  try{
+    await buildModel();
+    clearTimeout(slow);
+    if(!document.getElementById('f-tipo').dataset.init){fillFilters();document.getElementById('f-tipo').dataset.init='1';}
+    apply();
+    // Aviso: se a LISTA voltou com pouquíssimas linhas, quase certamente há filtro ativo na planilha
+    const wb=document.getElementById('warnBanner');
+    if(MODEL.listaRows<20){
+      wb.style.display='block';
+      wb.innerHTML='⚠️ <strong>A aba LISTA retornou apenas '+MODEL.listaRows+' linha(s).</strong> Quase certamente há um <strong>filtro ativo na planilha</strong> escondendo as demais linhas (o Google só envia as linhas visíveis). Na planilha DEMANDAS1 → aba LISTA → menu <strong>Dados → Remover filtro</strong> (desligue o funil). Para filtrar enquanto trabalha, use <strong>Dados → Criar visualização de filtro</strong> (essa não afeta o painel). Depois clique em ↻ Atualizar.';
+    } else { wb.style.display='none'; }
+    const now=new Date();
+    document.getElementById('ts').textContent=now.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    L.style.display='none';
+  }catch(err){
+    clearTimeout(slow);
+    E.innerHTML='⚠️ '+err.message+'<br><br>Confira se as três planilhas estão compartilhadas como <strong>“qualquer pessoa com o link pode ver”</strong> e tente novamente.';
+    document.getElementById('loadmsg').textContent='Não foi possível carregar os dados';
+  }
+}
+window.addEventListener('DOMContentLoaded',reloadAll);
+</script>
+</body>
+</html>
